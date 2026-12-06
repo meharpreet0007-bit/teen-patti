@@ -528,7 +528,7 @@ const VARS={classic:['Classic','Standard Teen Patti: trail beats pure sequence, 
  x4:['4× Boot','Classic rules with the boot and every stake multiplied by four.'],
  n999:['999','Your three cards make a number. Ace counts 1, 2 to 9 count as printed, 10 and picture cards are 0. Arrange them into the biggest number you can: the closest to 999 wins.'],
  lucky9:['Lucky 9','Add up your cards (Ace 1, 2 to 9 as printed, 10 and pictures 0) and keep only the last digit. The highest total wins and 9 is perfect. Ties go to the higher top card.'],
- bluff:['Bluff master','Nobody is allowed to look at their cards. Everyone plays blind all the way to the show, so it is pure nerve.'],
+ bluff:['Bluff master','Nobody is allowed to look at their cards. Everyone plays blind all the way to the show, so it is pure nerve. You can still ask the player before you for a blind sideshow: the dealer compares the two hands in secret and the lower one packs, with no cards shown.'],
  hilo:['Hi-Lo split','At the show the pot is split in two: half to the best hand and half to the worst hand. Packing still loses your bets.'],
  turns:['Players’ choice','The choice goes round the table: after every round the next player picks the variation for the following round.'],
  dealer:['Random mix','A random variation is picked for every round.']};
@@ -577,7 +577,7 @@ function opts(V,i){const s=V.seats[i],o={};
  const m=s.sn?2:1,c=V.sk*m,L=live(V),cap=V.S.boot*(V.vr=='x4'?4:1)*128;
  o.pack=0;if(s.c>=c)o.chaal=c;if(s.c>=c*2&&V.sk*2<=cap)o.raise=c*2;
  if(L==2)o.show=Math.min(c,s.c);
- if(V.S.ss&&L>=3&&s.sn&&s.c>=c){const p=prv(V,i);if(p>=0&&V.seats[p].sn)o.ss=c}
+ const bl=V.vr=='bluff';if(V.S.ss&&L>=3&&(s.sn||bl)&&s.c>=c){const p=prv(V,i);if(p>=0&&(V.seats[p].sn||bl))o.ss=c}
  return o}
 function startRound(){
  G.seats=G.seats.filter(s=>!s.gone);
@@ -637,7 +637,7 @@ function apply(i,t){const s=G.seats[i];if(!s)return false;const o=opts(view(),i)
  else if(t=='ss'){const p=prv(G,i),a=pay(s,o.ss);G.pe={from:i,to:p};stamp();lg(`${nm} pays ${a} and asks ${G.seats[p].n} for a sideshow`)}
  else if(t=='ssy'||t=='ssn'){const f=G.pe.from,to=G.pe.to;G.pe=null;
   if(t=='ssn')lg(`${nm} refuses the sideshow`);
-  else{const lo=cmp(f,to)>0?to:f;G.ssr={rid:G.rid,a:f,b:to};G.seats[lo].st='f';lg(`Sideshow: ${G.seats[lo].n} has the lower hand and packs`)}
+  else{const lo=cmp(f,to)>0?to:f;G.ssr=G.vr=='bluff'?null:{rid:G.rid,a:f,b:to};G.seats[lo].st='f';lg(`Sideshow: ${G.seats[lo].n} has the lower hand and packs`)}
   G.t=f;adv()}
  return true}
 function pv(i){const s=G.seats[i];if(!s)return null;let x=null;const q=G.ssr;
@@ -761,7 +761,7 @@ function react(e){const id=mode=='pp'?(meIdx()>=0?G.seats[meIdx()].id:null):mySe
  if(mode=='client'&&RM)RM.presence({emo:myEmo}).catch(()=>{});if(mode=='host')publish();rerender()}
 function rerender(){if(mode=='client')renderClient();else if(G&&mode)changed()}
 function takeEmo(sid,em){if(!em||typeof em.e!='number'||!EMOS[em.e])return;const o=EMO[sid];if(!o||o.t!==em.t)EMO[sid]={e:em.e,t:em.t,seen:Date.now()}}
-setInterval(()=>{const now=Date.now();
+const tick=()=>{const now=Date.now();
  document.querySelectorAll('[data-dl]').forEach(e=>{const tot=+e.dataset.tot||30;e.style.setProperty('--p',Math.max(0,Math.min(1,(+e.dataset.dl-now)/(tot*1000))).toFixed(3))});
  document.querySelectorAll('[data-nx]').forEach(e=>{const v=Math.max(0,Math.ceil((+e.dataset.nx-now)/1000));e.textContent=v?`Next round in ${v}s`:'Dealing…'});
  {const V=LASTV,me=LASTME,mine=V&&mode&&mode!='pp'&&V.ph=='play'&&V.S.tm&&me>=0&&(V.pe?V.pe.to===me:V.t===me);
@@ -774,7 +774,11 @@ setInterval(()=>{const now=Date.now();
  const w=G.pe?G.pe.to:G.t,s=G.seats[w];if(!s)return;
  if(s.k=='b'&&now>G.bt){botMove(w);changed();return}
  if(S.tm&&mode!='pp'&&s.k!='b'&&now>G.dl){if(G.pe){lg(`${s.n} did not answer in time`);apply(w,'ssn')}else fold(w,'ran out of time and packs');changed()}
-},250);
+};
+setInterval(tick,250);
+/* Browsers slow a background tab's timers to once a second or less, which would stall every player at a hosted table.
+   A tiny worker keeps ticking at full speed while the host's tab is hidden. */
+try{const wk=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),250)'],{type:'text/javascript'})));wk.onmessage=()=>{if(document.hidden&&mode=='host')tick()}}catch(_){}
 
 /* ---------- rendering ---------- */
 function cardH(c,cls='',wild,style=''){if(!okC(c))return`<span class="card back ${cls}"${style}></span>`;return`<span class="card ${'HD'.includes(c[1])?'red':''} ${cls}${wild?' wild':''}"${style}>${c[0]=='T'?'10':c[0]}<span>${SYM[c[1]]}</span></span>`}
@@ -792,7 +796,7 @@ function tweenPot(v){const el=$('#pot');if(!el||!el.lastChild||el.lastChild.node
  potRaf=requestAnimationFrame(step)}
 function vBig(vr,rid){return`<div class="vbig"><small>${rid?`Round ${+rid}`:'Variation'}</small><b>${esc(VARS[vr]?VARS[vr][0]:vr)}</b><i>${esc(VTAG[vr]||'')}</i><button class="vinfo" data-vr="${esc(vr)}" aria-label="Rules for ${esc(VARS[vr]?VARS[vr][0]:vr)}">?</button></div>`}
 function openVar(k){const v=VARS[k];if(!v)return;const ex={n999:[['9S','9H','7D','Makes 997'],['8C','4S','KD','Makes 840'],['AH','2C','JS','Makes 210']],lucky9:[['4S','5H','KD','Total 9'],['7C','8S','3D','Total 8'],['QH','JS','TD','Total 0']]}[k];
- openModal(`<h2>${esc(v[0])}</h2><p class="vtag">${esc(VTAG[k]||'')}</p><p>${esc(v[1])}</p>${ex?`<h3>Examples</h3><ul class="rank">${ex.map(([a,b,c,n])=>`<li><b>${n}</b>${[a,b,c].map(x=>cardH(x,'sm')).join('')}</li>`).join('')}</ul>`:''}${k=='bluff'?'<p style="color:var(--mute)">Sideshows are off because nobody has seen their cards. With two players left you can still ask for a show.</p>':''}${k=='hilo'?'<p style="color:var(--mute)">Hands rank as in Classic. If only one hand is shown, it takes the whole pot.</p>':''}<p style="color:var(--mute);font-size:14px">Betting, blind and seen stakes, show and sideshow work as in Classic unless stated above.</p><button class="pillb cream" data-close>Got it</button>`)}
+ openModal(`<h2>${esc(v[0])}</h2><p class="vtag">${esc(VTAG[k]||'')}</p><p>${esc(v[1])}</p>${ex?`<h3>Examples</h3><ul class="rank">${ex.map(([a,b,c,n])=>`<li><b>${n}</b>${[a,b,c].map(x=>cardH(x,'sm')).join('')}</li>`).join('')}</ul>`:''}${k=='bluff'?'<p style="color:var(--mute)">Blind sideshow: with three or more players in, ask the player before you. The dealer compares both hands in secret; the lower hand packs and nobody sees any cards. With two players left, ask for a show.</p>':''}${k=='hilo'?'<p style="color:var(--mute)">Hands rank as in Classic. If only one hand is shown, it takes the whole pot.</p>':''}<p style="color:var(--mute);font-size:14px">Betting, blind and seen stakes, show and sideshow work as in Classic unless stated above.</p><button class="pillb cream" data-close>Got it</button>`)}
 function seatPos(V,i,me){const n=V.seats.length,base=me>=0?me:0,k=((i-base)%n+n)%n,nar=innerWidth<=640,m=n-1,L=Math.ceil(m/2),Rn=m-L;
  // the top-centre of the rim belongs to the dealer: spread the other seats down both sides
  let d=90;if(k>0){if(m==1)d=212;else if(k<=L)d=90+160*k/(L+1);else d=450-160*(Rn-(k-L-1))/(Rn+1)}const a=d*Math.PI/180;
@@ -1199,7 +1203,7 @@ let roomP=null;
    Each table is one channel 'tp-<code>'. Every player publishes one merged presence object, exactly as
    with the Claude room, so the host/client game logic is unchanged. Hands stay end-to-end encrypted
    (ECDH + AES-GCM above), so Supabase only ever relays ciphertext for private cards.
-   Presence writes are coalesced (max ~7/s) to stay under Realtime rate limits; the last state always wins. */
+   Moves and table updates travel as broadcast messages; presence is only re-tracked about once a second. */
 const SB_URL='https://gbbzrccqkndbltgzgqrc.supabase.co',
  SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdiYnpyY2Nxa25kYmx0Z3pncXJjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyMTE1ODUsImV4cCI6MjEwOTc4NzU4NX0.0Xj-OsYi5cT7rc8BzbncTNGPm1_jM_edUd9m4GwGwco';
 let sbc=null;
@@ -1207,22 +1211,32 @@ function sbLoad(){return new Promise(ok=>{if(window.supabase)return ok(window.su
  s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';s.onload=()=>ok(window.supabase||null);s.onerror=()=>ok(null);
  document.head.appendChild(s);setTimeout(()=>ok(window.supabase||null),10000)})}
 async function sbRoom(){const lib=await sbLoad();if(!lib||!lib.createClient)return null;
- if(!sbc)sbc=lib.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false},realtime:{params:{eventsPerSecond:20}}});
+ if(!sbc)sbc=lib.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false},realtime:{params:{eventsPerSecond:50}}});
+ /* Every presence() update goes out at once as a broadcast message (tens of ms), stamped with a counter _q.
+    Presence itself is only re-tracked about once a second: it says who is at the table and gives late joiners
+    the latest state. Receivers keep, per peer, whichever copy (broadcast or presence) has the higher _q. */
  return{join:name=>new Promise((ok,no)=>{
-  const me=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4),chn=sbc.channel(name,{config:{presence:{key:me}}});
-  let st={},cb=null,eb=null,prev=new Set(),joined=false,dead=false,tmr=null,last=0,waits=[];
+  const me=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4),
+   chn=sbc.channel(name,{config:{presence:{key:me},broadcast:{self:false,ack:false}}});
+  let st={},q=0,cb=null,eb=null,prev=new Set(),joined=false,dead=false,tmr=null,last=0,bst={},sq=null;
+  const pick=(k,p)=>{const b=bst[k];return b&&(!p||(+b._q||0)>=(+p._q||0))?b:p};
   const fire=()=>{if(!cb||dead)return;const ps=chn.presenceState(),peers=[],now=new Set();
-   for(const k in ps){const m=ps[k],p=m&&m[m.length-1];if(!p)continue;const{presence_ref,...pr}=p;now.add(k);peers.push({peer:k,kind:'viewer',sameTab:k===me,presence:pr})}
+   for(const k in ps){const m=ps[k],p=m&&m[m.length-1];if(!p)continue;const{presence_ref,...pr}=p;now.add(k);peers.push({peer:k,kind:'viewer',sameTab:k===me,presence:k===me?st:pick(k,pr)})}
    if(!now.has(me))peers.push({peer:me,kind:'viewer',sameTab:true,presence:st});
-   const left=[...prev].filter(k=>!now.has(k)&&k!==me).map(k=>({peer:k}));prev=now;
+   const left=[...prev].filter(k=>!now.has(k)&&k!==me).map(k=>({peer:k}));left.forEach(l=>delete bst[l.peer]);prev=now;
    try{cb({peers,left})}catch(e){console.warn('peers',e)}};
-  const flush=async()=>{tmr=null;last=Date.now();const w=waits;waits=[];let r='ok';try{r=await chn.track(st)}catch(_){r='error'}w.forEach(f=>f(r));
-   if(r!=='ok'&&!dead&&!tmr)tmr=setTimeout(flush,400)};
+  const track=async()=>{tmr=null;last=Date.now();let r='ok';try{r=await chn.track(st)}catch(_){r='error'}if(r!=='ok'&&!dead&&!tmr)tmr=setTimeout(track,700)};
+  const later=()=>{if(!tmr&&!dead)tmr=setTimeout(track,Math.max(0,1000-(Date.now()-last)))};
   chn.on('presence',{event:'sync'},fire);
-  const R={presence:o=>{st={...st,...o};return new Promise(res=>{waits.push(res);if(!tmr)tmr=setTimeout(flush,Math.max(0,140-(Date.now()-last)))})},
+  chn.on('broadcast',{event:'st'},({payload:m})=>{if(!m||typeof m.k!='string'||m.k===me||!m.s||typeof m.s!='object')return;
+   const o=bst[m.k];if(o&&(+o._q||0)>=(+m.s._q||0))return;bst[m.k]=m.s;fire()});
+  const R={presence:o=>{st={...st,...o,_q:++q};
+    // several calls in the same tick go out as one message
+    if(!sq)sq=Promise.resolve().then(async()=>{sq=null;let r='ok';try{r=await chn.send({type:'broadcast',event:'st',payload:{k:me,s:st}})}catch(_){r='error'}later();return r});
+    return sq},
    onPeers:(c,e)=>{cb=c;eb=e;fire()},
    leave:async()=>{dead=true;clearTimeout(tmr);try{await chn.untrack()}catch(_){}try{await sbc.removeChannel(chn)}catch(_){}}};
-  chn.subscribe(s=>{if(s==='SUBSCRIBED'){if(!joined){joined=true;ok(R)}}
+  chn.subscribe(s=>{if(s==='SUBSCRIBED'){if(!joined){joined=true;ok(R)}else if(!dead)track()}
    else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'||s==='CLOSED'){const e={code:s.toLowerCase().replace('_','-')};if(!joined){joined=true;no(e)}else if(!dead&&eb)eb(e)}})})}}
 function getRoom(){if(!roomP)roomP=(async()=>{try{if(window.claude&&window.claude.use){const r=await Promise.race([window.claude.use('room'),new Promise(r=>setTimeout(()=>r(null),10000))]);if(r)return r}}catch(_){}
  try{return await sbRoom()}catch(_){return null}})();return roomP}
