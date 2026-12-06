@@ -425,6 +425,9 @@ table.std{width:100%;border-collapse:collapse}table.std td,table.std th{padding:
  .vsplash b{font-size:30px}.vsc .card{width:44px;font-size:17px}.vsp{font-size:12px}.vsp svg{width:24px;height:24px}.vsx{font-size:38px}.vsw{font-size:12px;top:-22px}
  .emo{font-size:30px}
 }
+
+/* reconnect banner + away seats */
+.netnote{position:fixed;left:50%;top:12px;translate:-50% 0;z-index:90;background:#2a1606f0;color:#ffe7a8;border:1px solid #ffd56b88;border-radius:999px;padding:7px 16px;font:600 14px/1.2 system-ui,sans-serif;box-shadow:0 6px 18px #0008;pointer-events:none;max-width:92vw;text-align:center}
 </style></head><body data-skin="royal">
 <div id="scene" aria-hidden="true"></div>
 
@@ -644,7 +647,7 @@ function pv(i){const s=G.seats[i];if(!s)return null;let x=null;const q=G.ssr;
  if(q&&q.rid===G.rid&&(q.a===i||q.b===i)){const o=G.seats[q.a===i?q.b:q.a];x={n:o.n,c:o.cards}}return{r:G.rid,c:s.cards,x}}
 function view(){return{rid:G.rid,ph:G.ph,vr:G.vr,jk:G.jk,d:G.d,t:G.t,sk:G.sk,pot:G.pot,pe:G.pe,dl:G.dl,nx:G.nx,res:G.res,ak:G.ak,log:G.log.slice(-8),ch:G.ch,nv:G.nv,nvBy:G.nvBy,
  S:{vr:S.vr,dl:S.dl,boot:S.boot,chips:S.chips,pl:S.pl,ss:S.ss,tm:mode=='pp'?0:S.tm,th:document.body.dataset.skin},
- seats:G.seats.map(s=>({id:s.id,n:s.n,k:s.k,av:s.av,c:s.c,b:s.b,st:s.st,sn:s.sn,rb:s.rb,oc:G.vr=='open'&&G.ph!='lobby'&&s.st!='w'&&s.cards[0]||null}))}}
+ seats:G.seats.map(s=>({id:s.id,n:s.n,k:s.k,av:s.av,c:s.c,b:s.b,st:s.st,sn:s.sn,rb:s.rb,aw:s.aw?1:0,oc:G.vr=='open'&&G.ph!='lobby'&&s.st!='w'&&s.cards[0]||null}))}}
 
 /* ---------- computer players ---------- */
 function pct(i){const s=G.seats[i];if(s.q!=null)return s.q;const me=best(s.cards,G.vr,G.jk).s,rest=DECK.filter(c=>!s.cards.includes(c));let w=0;const N=60;
@@ -744,7 +747,7 @@ SFX.ask=()=>smp('ask',0,{v:.8,d:1.35,fo:.5})||SYN.ask();
 SFX.lose=()=>{};
 
 /* ---------- controller ---------- */
-let mode=null,code='',RM=null,myId=null,myN=0,hostPeer=null,CV=null,PVc=null,lastEnc='',ppShown=-1,leaveArm=0,findT=0,myName='',myAv=0,lastRid=0;
+let hostLostT=0,mode=null,code='',RM=null,myId=null,myN=0,hostPeer=null,CV=null,PVc=null,lastEnc='',ppShown=-1,leaveArm=0,findT=0,myName='',myAv=0,lastRid=0;
 const EMO={};let myEmo=null;
 function mySeatId(){return mode=='host'?'H':mode=='cpu'?'you':mode=='client'?myId:null}
 function meIdx(){if(mode=='pp')return G.ph=='play'?(G.pe?G.pe.to:G.t):-1;return G.seats.findIndex(s=>s.id===mySeatId())}
@@ -826,7 +829,7 @@ function render(V,me,PV){
  const last=(V.log||[])[V.log.length-1];if(last&&V.ph!='end')h+=`<div class="say">${esc(last)}</div>`;
  V.seats.forEach((s,i)=>{const[x,y]=seatPos(V,i,me),turn=V.ph=='play'&&(V.pe?V.pe.to===i:V.t===i),win=V.ph=='end'&&V.res&&V.res.w.includes(i),rr=V.ph=='end'&&V.res&&V.res.rv.find(r=>r.i===i);
   let cs='';if(V.ph!='lobby'&&s.st!='w'&&i!==me){const cnt=V.vr=='draw4'?4:3;cs=rr?rr.c.map((c,j)=>{const ri=rvSeat(V,i);return cardH(c,'sm'+(ri>=0?' rv':''),0,ri>=0?` style="animation-delay:${REV0+ri*REVS+j*110-ago}ms"`:'')}).join(''):Array.from({length:cnt},(_,j)=>cardH(j==0?s.oc:null,'sm'+(dealing?' deal':''),0,dA(j*n+i))).join('')}
-  const tag=s.st=='w'?'Next':V.ph=='lobby'?(s.k=='b'?'Bot':''):s.st=='f'?'Packed':s.sn?'Seen':'Blind';
+  const tag=s.aw?'Away':s.st=='w'?'Next':V.ph=='lobby'?(s.k=='b'?'Bot':''):s.st=='f'?'Packed':s.sn?'Seen':'Blind';
   const em=EMO[s.id];if(em&&!em.p&&now-em.seen<1500){em.p=1;SFX.pop()}const emH=em&&now-em.seen<3600?`<div class="emo" style="animation-delay:-${now-em.seen}ms">${EMOS[em.e]}</div>`:'';
   const ri=rr?rvSeat(V,i):-1;
   h+=`<div class="seat${x<35?' sl':x>65?' sr':''}${turn?' turn':''}${s.st=='f'&&V.ph!='lobby'?' out':''}${win?' win':''}" data-sid="${esc(s.id)}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--wd:${RD-ago}ms">${chatBub(s,i===me||y<30,now)}${cs?`<div class="minis${y<30?' below':''}">${cs}</div>`:''}${rr&&!(i===me&&mode!='pp')?`<div class="hl" style="animation-delay:${(ri>=0?REV0+ri*REVS+420:0)-ago}ms">${esc(rr.h)}</div>`:''}<div class="av" tabindex="0" role="button" aria-label="Throw something at ${esc(s.n)}"${turn&&V.S.tm?` data-dl="${+V.dl}" data-tot="${+V.S.tm}" style="--p:${Math.max(0,(V.dl-now)/(V.S.tm*1000)).toFixed(3)}"`:` style="--p:${turn?1:0}"`}>${avSVG(s.av)}${win?`<div class="medal" style="animation-delay:${RD-ago}ms,${RD-ago+700}ms"><svg viewBox="0 0 64 84" aria-hidden="true"><path d="M20 42 9 80l13-6 9 9 5-37z" fill="#d6413c"/><path d="M44 42l11 38-13-6-9 9-5-37z" fill="#2e6fd1"/><path d="M20 42l3 9M44 42l-3 9" stroke="#0003" stroke-width="3"/><circle cx="32" cy="31" r="25" fill="#e9a425"/><circle cx="32" cy="31" r="25" fill="none" stroke="#fff1b8" stroke-width="3" stroke-dasharray="4 3"/><circle cx="32" cy="31" r="18" fill="#ffd45a"/><path d="M32 18.5l3.7 7.9 8.6.9-6.4 5.8 1.8 8.5L32 37.3l-7.7 4.3 1.8-8.5-6.4-5.8 8.6-.9z" fill="#fff7d6"/><ellipse cx="24" cy="21" rx="6" ry="3" fill="#fff8" transform="rotate(-30 24 21)"/></svg></div>`:''}${stuckH(s.id,now)}${tag?`<span class="badge">${tag}</span>`:''}</div><div class="pill"><small>${esc(s.n)}${i===me&&mode!='pp'?' · you':''}</small><b>${fmt(s.c)}</b></div>${V.d===i&&V.ph!='lobby'?'<span class="dbtn" title="Dealer">D</span>':''}${V.ph=='play'&&s.b&&s.st!='w'?`<div class="bet"${y>75?' style="top:auto;bottom:calc(100% + 2px)"':''}>in ${+s.b}</div>`:''}${emH}</div>`});
@@ -1211,7 +1214,14 @@ function sbLoad(){return new Promise(ok=>{if(window.supabase)return ok(window.su
  s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';s.onload=()=>ok(window.supabase||null);s.onerror=()=>ok(null);
  document.head.appendChild(s);setTimeout(()=>ok(window.supabase||null),10000)})}
 async function sbRoom(){const lib=await sbLoad();if(!lib||!lib.createClient)return null;
- if(!sbc)sbc=lib.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false},realtime:{params:{eventsPerSecond:50}}});
+ if(!sbc){sbc=lib.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false},realtime:{params:{eventsPerSecond:50},heartbeatIntervalMs:15000}});
+  /* A hidden tab's timers get slowed to once a minute, the server then misses heartbeats and drops the player.
+     A worker's timer is not slowed, so the heartbeat is driven from one. */
+  try{const rt=sbc.realtime,hw=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),15000)'],{type:'text/javascript'})));
+   hw.onmessage=()=>{try{if(rt.isConnected())rt._sendHeartbeat()}catch(_){}};
+   const o=rt._onConnOpen;if(typeof o=='function'&&typeof rt._sendHeartbeat=='function')rt._onConnOpen=function(...a){const r=o.apply(this,a);clearInterval(this.heartbeatTimer);this.heartbeatTimer=0;return r}}catch(_){}
+  const wake=()=>{if(document.hidden)return;try{const rt=sbc.realtime;if(!rt.isConnected()&&rt.channels.length){rt.reconnectTimer.reset();rt.disconnect();rt.connect()}}catch(_){}};
+  document.addEventListener('visibilitychange',wake);addEventListener('online',wake);addEventListener('pageshow',wake)}
  /* Every presence() update goes out at once as a broadcast message (tens of ms), stamped with a counter _q.
     Presence itself is only re-tracked about once a second: it says who is at the table and gives late joiners
     the latest state. Receivers keep, per peer, whichever copy (broadcast or presence) has the higher _q. */
@@ -1228,6 +1238,7 @@ async function sbRoom(){const lib=await sbLoad();if(!lib||!lib.createClient)retu
   const track=async()=>{tmr=null;last=Date.now();let r='ok';try{r=await chn.track(st)}catch(_){r='error'}if(r!=='ok'&&!dead&&!tmr)tmr=setTimeout(track,700)};
   const later=()=>{if(!tmr&&!dead)tmr=setTimeout(track,Math.max(0,1000-(Date.now()-last)))};
   chn.on('presence',{event:'sync'},fire);
+  const vis=()=>{if(!document.hidden&&!dead&&joined){clearTimeout(tmr);tmr=null;track()}};document.addEventListener('visibilitychange',vis);
   chn.on('broadcast',{event:'st'},({payload:m})=>{if(!m||typeof m.k!='string'||m.k===me||!m.s||typeof m.s!='object')return;
    const o=bst[m.k];if(o&&(+o._q||0)>=(+m.s._q||0))return;bst[m.k]=m.s;fire()});
   const R={presence:o=>{st={...st,...o,_q:++q};
@@ -1235,7 +1246,7 @@ async function sbRoom(){const lib=await sbLoad();if(!lib||!lib.createClient)retu
     if(!sq)sq=Promise.resolve().then(async()=>{sq=null;let r='ok';try{r=await chn.send({type:'broadcast',event:'st',payload:{k:me,s:st}})}catch(_){r='error'}later();return r});
     return sq},
    onPeers:(c,e)=>{cb=c;eb=e;fire()},
-   leave:async()=>{dead=true;clearTimeout(tmr);try{await chn.untrack()}catch(_){}try{await sbc.removeChannel(chn)}catch(_){}}};
+   leave:async()=>{dead=true;clearTimeout(tmr);document.removeEventListener('visibilitychange',vis);try{await chn.untrack()}catch(_){}try{await sbc.removeChannel(chn)}catch(_){}}};
   chn.subscribe(s=>{if(s==='SUBSCRIBED'){if(!joined){joined=true;ok(R)}else if(!dead)track()}
    else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'||s==='CLOSED'){const e={code:s.toLowerCase().replace('_','-')};if(!joined){joined=true;no(e)}else if(!dead&&eb)eb(e)}})})}}
 function getRoom(){if(!roomP)roomP=(async()=>{try{if(window.claude&&window.claude.use){const r=await Promise.race([window.claude.use('room'),new Promise(r=>setTimeout(()=>r(null),10000))]);if(r)return r}}catch(_){}
@@ -1248,34 +1259,43 @@ async function publish(){if(!RM)return;if(pubBusy){pubAgain=true;return}pubBusy=
   while(new TextEncoder().encode(JSON.stringify(o)).length>3900&&v.log.length)v.log.shift();
   while(new TextEncoder().encode(JSON.stringify(o)).length>3900&&HCH.length>1)HCH.shift();
   await RM.presence(o)}while(pubAgain)}catch(e){console.warn('publish',e)}pubBusy=false}
+const AWAY={};
 function onHostPeers(ch){let f=false;
  for(const p of ch.peers){if(p.kind!='viewer')continue;const pr=p.presence||{};
   if(p.sameTab)continue;
   if(pr.emo){const b=EMO[p.peer];takeEmo(p.peer,pr.emo);if(EMO[p.peer]!==b)f=true}
   if(pr.ch&&G.seats.some(s=>s.id===p.peer))takeChat(p.peer,pr.ch);
   let si=G.seats.findIndex(s=>s.id===p.peer);
-  if(si<0){if(pr.j&&typeof pr.pk=='string'&&pr.pk.length<200&&G.seats.length<6){const s=addSeat(p.peer,clean(pr.nm),'h',+pr.av||0);s.pk=pr.pk;f=true}continue}
-  const s=G.seats[si];if(s.gone&&pr.j){s.gone=false;s.n=clean(pr.nm);s.av=+pr.av||0;lg(`${s.n} is back${G.ph=='play'?' (plays next round)':''}`);f=true}
+  if(si<0){if(pr.j&&!pr.bye&&typeof pr.pk=='string'&&pr.pk.length<200&&G.seats.length<6){const s=addSeat(p.peer,clean(pr.nm),'h',+pr.av||0);s.pk=pr.pk;f=true}continue}
+  const s=G.seats[si];if(pr.bye){if(!s.gone)dropSeat(p.peer);continue}
+  if(AWAY[p.peer]||s.aw){clearTimeout(AWAY[p.peer]);delete AWAY[p.peer];s.aw=0;f=true}
+  if(s.gone&&pr.j){s.gone=false;s.n=clean(pr.nm);s.av=+pr.av||0;lg(`${s.n} is back${G.ph=='play'?' (plays next round)':''}`);f=true}
   if(typeof pr.pk=='string'&&pr.pk!==s.pk&&pr.pk.length<200){s.pk=pr.pk;f=true}
   const a=pr.act;if(a&&typeof a.n=='number'&&a.n>(G.ak[p.peer]||0)){G.ak[p.peer]=a.n;if(typeof a.t=='string')apply(si,a.t);f=true}}
- for(const p of ch.left){const si=G.seats.findIndex(s=>s.id===p.peer);if(si<0)continue;const s=G.seats[si];
-  if(G.ph=='lobby'){G.seats.splice(si,1);lg(`${s.n} left`)}else if(!s.gone){s.gone=true;lg(`${s.n} left the table`);if(G.ph=='play'&&s.st=='a')fold(si,'is out of the round')}f=true}
+ for(const p of ch.left){const s=G.seats.find(s=>s.id===p.peer);if(!s||s.gone||AWAY[p.peer])continue;
+  /* connections blip (phone locked, tab in the background, weak signal): give them time to come back */
+  s.aw=1;AWAY[p.peer]=setTimeout(()=>{delete AWAY[p.peer];if(mode=='host'&&G)dropSeat(p.peer)},45000);f=true}
  if(f)changed()}
+function dropSeat(id){clearTimeout(AWAY[id]);delete AWAY[id];const si=G.seats.findIndex(s=>s.id===id);if(si<0)return;const s=G.seats[si];s.aw=0;
+ if(G.ph=='lobby'){G.seats.splice(si,1);lg(`${s.n} left`)}else if(!s.gone){s.gone=true;lg(`${s.n} left the table`);if(G.ph=='play'&&s.st=='a')fold(si,'is out of the round')}changed()}
 async function createTable(){const R0=await getRoom();if(!R0)return omsg('Could not reach the online table server. Check your internet connection and reload.');
  try{await keys();code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[rnd(24)]).join('');RM=await R0.join('tp-'+code.toLowerCase())}catch(e){return omsg('Could not open a table: '+(e&&e.code||'error')+'. Try again.')}
- mode='host';t0=Date.now();PREV=null;newGame();addSeat('H',myName,'h',myAv);showTable();RM.onPeers(onHostPeers,e=>toast('Connection lost: '+e.code));changed()}
+ mode='host';t0=Date.now();PREV=null;newGame();addSeat('H',myName,'h',myAv);showTable();RM.onPeers(onHostPeers,()=>netNote('Connection dropped. Reconnecting…'));changed()}
 async function joinTable(){const cd=$('#jcode').value.toUpperCase().replace(/[^A-Z]/g,'');if(cd.length!=4)return omsg('Enter the 4-letter table code.');
  const R0=await getRoom();if(!R0)return omsg('Could not reach the online table server. Check your internet connection and reload.');
  try{await keys();RM=await R0.join('tp-'+cd.toLowerCase())}catch(e){return omsg('Could not join: '+(e&&e.code||'error'))}
  code=cd;mode='client';myN=0;CV=null;PVc=null;lastEnc='';hostPeer=null;G=null;PREV=null;resetChat();
  await RM.presence({nm:myName,pk:PK,j:1,av:myAv}).catch(()=>{});
- RM.onPeers(onClientPeers,e=>showGone('Connection lost ('+e.code+').'));
+ RM.onPeers(onClientPeers,()=>netNote('Connection dropped. Reconnecting…'));
  $('#tbl').innerHTML=`<div class="felt"></div><div class="dealer">${DEALER}</div><div class="center"><div class="potl">LOOKING FOR TABLE</div><span class="code">${esc(code)}</span></div>`;$('#myhand').innerHTML='';$('#acts').innerHTML='';showTable();
  clearTimeout(findT);findT=setTimeout(()=>{if(!CV&&mode=='client')showGone(`No table found with code ${code}. Check the code with the host.`)},12000)}
 async function onClientPeers(ch){const m=ch.peers.find(p=>p.sameTab);if(m)myId=m.peer;
  for(const p of ch.peers){if(p.sameTab||!p.presence||!p.presence.emo)continue;takeEmo(p.presence.host?'H':p.peer,p.presence.emo)}
  const H=ch.peers.filter(p=>!p.sameTab&&p.presence&&p.presence.host&&p.presence.host.code===code).sort((a,b)=>(+a.presence.host.t0||0)-(+b.presence.host.t0||0))[0];
- if(!H){if(hostPeer&&!ch.peers.some(p=>p.peer===hostPeer))showGone('The host left, so the table has closed.');return}
+ if(!H){if(hostPeer&&!hostLostT){netNote('Lost the host. Waiting for them to come back…',1);
+   hostLostT=setTimeout(()=>{hostLostT=0;netNote('');showGone('The host left, so the table has closed.')},60000)}return}
+ if(H.presence.bye){netNote('');showGone('The host closed the table.');return}
+ if(hostLostT){clearTimeout(hostLostT);hostLostT=0}netNote('');
  hostPeer=H.peer;const hp=H.presence.host,V=hp.v;if(!V||!Array.isArray(V.seats)||!V.S)return;
  const e=hp.hs&&myId&&hp.hs[myId];if(typeof e=='string'&&e!==lastEnc){lastEnc=e;try{PVc=await dec(H.presence.pk,e)}catch(_){PVc=null}}
  if(!CV&&V.ak&&myId)myN=Math.max(myN,+V.ak[myId]||0);
@@ -1283,6 +1303,8 @@ async function onClientPeers(ch){const m=ch.peers.find(p=>p.sameTab);if(m)myId=m
 function renderClient(){if(!CV||mode!='client')return;safeRender(CV,CV.seats.findIndex(s=>s.id===myId),PVc)}
 function showGone(t){if(mode!='client')return;mode='gone';closeChat();$('#tbl').innerHTML=`<div class="felt"></div><div class="dealer">${DEALER}</div><div class="center"><div class="turnl">${esc(t)}</div><button class="pillb gold" data-home style="margin-top:12px">Back to start</button></div>`;$('#myhand').innerHTML='';$('#acts').innerHTML=''}
 const omsg=t=>{$('#omsg').textContent=t};
+function netNote(t,stay){let d=$('#netnote');if(!t){if(d)d.remove();return}if(!d){d=document.createElement('div');d.id='netnote';d.className='netnote';d.setAttribute('role','status');document.body.appendChild(d)}
+ d.textContent=t;clearTimeout(d._t);if(!stay)d._t=setTimeout(()=>d.remove(),6000)}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200)}
 
 /* ---------- screens & wiring ---------- */
@@ -1295,7 +1317,8 @@ function goLand(){if(!isPhone())return;let up=false;try{up=localStorage.getItem(
 function leaveLand(){document.body.classList.remove('wantland');try{screen.orientation&&screen.orientation.unlock&&screen.orientation.unlock()}catch(_){}
  if(fsByUs&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});fsByUs=false}
 function showTable(){goLand();$('#home').hidden=true;$('#table').hidden=false;leaveArm=0;tipSoon();$('#leave').textContent='Leave';window.scrollTo(0,0)}
-function goHome(){leaveLand();if(RM){RM.leave().catch(()=>{});RM=null}if(mode=='client'||mode=='gone'){delete document.body.dataset.hsk;setSkin(ownSkin(),1)}mode=null;G=null;code='';PREV=null;closeChat();closeModal();$('#home').hidden=false;$('#table').hidden=true;$('#curtain').hidden=true}
+function goHome(){leaveLand();clearTimeout(hostLostT);hostLostT=0;netNote('');for(const k in AWAY){clearTimeout(AWAY[k]);delete AWAY[k]}
+ if(RM){const r=RM;RM=null;Promise.resolve(mode=='host'||mode=='client'?r.presence({bye:1}):0).catch(()=>{}).then(()=>r.leave()).catch(()=>{})}if(mode=='client'||mode=='gone'){delete document.body.dataset.hsk;setSkin(ownSkin(),1)}mode=null;G=null;code='';PREV=null;closeChat();closeModal();$('#home').hidden=false;$('#table').hidden=true;$('#curtain').hidden=true}
 $('#upright').onclick=()=>{try{localStorage.setItem('tp-upright','1')}catch(_){}document.body.classList.remove('wantland')};
 function getName(){myName=clean($('#nm').value||'You');try{localStorage.setItem('tp-name',myName);localStorage.setItem('tp-av',myAv)}catch(_){}return myName}
 /* The host owns the table's look: the host's theme travels in the published view (S.th) and every guest
