@@ -1002,7 +1002,38 @@ async function shared(pk){if(kc.has(pk))return kc.get(pk);const pub=await crypto
 async function enc(pk,o){const iv=crypto.getRandomValues(new Uint8Array(12));return b64(iv)+'.'+b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},await shared(pk),new TextEncoder().encode(JSON.stringify(o))))}
 async function dec(pk,s){const[iv,ct]=s.split('.');return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(iv)},await shared(pk),ub(ct))))}
 let roomP=null;
-function getRoom(){if(!roomP)roomP=(async()=>{try{if(!window.claude||!window.claude.use)return null;return await Promise.race([window.claude.use('room'),new Promise(r=>setTimeout(()=>r(null),10000))])}catch(_){return null}})();return roomP}
+/* Online rooms: inside Claude the built-in room is used; anywhere else (GitHub Pages, a phone browser)
+   the same small API — join / presence / onPeers / leave — is provided by Supabase Realtime presence.
+   Each table is one channel 'tp-<code>'. Every player publishes one merged presence object, exactly as
+   with the Claude room, so the host/client game logic is unchanged. Hands stay end-to-end encrypted
+   (ECDH + AES-GCM above), so Supabase only ever relays ciphertext for private cards.
+   Presence writes are coalesced (max ~7/s) to stay under Realtime rate limits; the last state always wins. */
+const SB_URL='https://gbbzrccqkndbltgzgqrc.supabase.co',
+ SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdiYnpyY2Nxa25kYmx0Z3pncXJjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyMTE1ODUsImV4cCI6MjEwOTc4NzU4NX0.0Xj-OsYi5cT7rc8BzbncTNGPm1_jM_edUd9m4GwGwco';
+let sbc=null;
+function sbLoad(){return new Promise(ok=>{if(window.supabase)return ok(window.supabase);const s=document.createElement('script');
+ s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';s.onload=()=>ok(window.supabase||null);s.onerror=()=>ok(null);
+ document.head.appendChild(s);setTimeout(()=>ok(window.supabase||null),10000)})}
+async function sbRoom(){const lib=await sbLoad();if(!lib||!lib.createClient)return null;
+ if(!sbc)sbc=lib.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false},realtime:{params:{eventsPerSecond:20}}});
+ return{join:name=>new Promise((ok,no)=>{
+  const me=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4),chn=sbc.channel(name,{config:{presence:{key:me}}});
+  let st={},cb=null,eb=null,prev=new Set(),joined=false,dead=false,tmr=null,last=0,waits=[];
+  const fire=()=>{if(!cb||dead)return;const ps=chn.presenceState(),peers=[],now=new Set();
+   for(const k in ps){const m=ps[k],p=m&&m[m.length-1];if(!p)continue;const{presence_ref,...pr}=p;now.add(k);peers.push({peer:k,kind:'viewer',sameTab:k===me,presence:pr})}
+   if(!now.has(me))peers.push({peer:me,kind:'viewer',sameTab:true,presence:st});
+   const left=[...prev].filter(k=>!now.has(k)&&k!==me).map(k=>({peer:k}));prev=now;
+   try{cb({peers,left})}catch(e){console.warn('peers',e)}};
+  const flush=async()=>{tmr=null;last=Date.now();const w=waits;waits=[];let r='ok';try{r=await chn.track(st)}catch(_){r='error'}w.forEach(f=>f(r));
+   if(r!=='ok'&&!dead&&!tmr)tmr=setTimeout(flush,400)};
+  chn.on('presence',{event:'sync'},fire);
+  const R={presence:o=>{st={...st,...o};return new Promise(res=>{waits.push(res);if(!tmr)tmr=setTimeout(flush,Math.max(0,140-(Date.now()-last)))})},
+   onPeers:(c,e)=>{cb=c;eb=e;fire()},
+   leave:async()=>{dead=true;clearTimeout(tmr);try{await chn.untrack()}catch(_){}try{await sbc.removeChannel(chn)}catch(_){}}};
+  chn.subscribe(s=>{if(s==='SUBSCRIBED'){if(!joined){joined=true;ok(R)}}
+   else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'||s==='CLOSED'){const e={code:s.toLowerCase().replace('_','-')};if(!joined){joined=true;no(e)}else if(!dead&&eb)eb(e)}})})}}
+function getRoom(){if(!roomP)roomP=(async()=>{try{if(window.claude&&window.claude.use){const r=await Promise.race([window.claude.use('room'),new Promise(r=>setTimeout(()=>r(null),10000))]);if(r)return r}}catch(_){}
+ try{return await sbRoom()}catch(_){return null}})();return roomP}
 let pubBusy=false,pubAgain=false,t0=0;
 async function publish(){if(!RM)return;if(pubBusy){pubAgain=true;return}pubBusy=true;
  try{do{pubAgain=false;const v=view(),hs={};
@@ -1024,11 +1055,11 @@ function onHostPeers(ch){let f=false;
  for(const p of ch.left){const si=G.seats.findIndex(s=>s.id===p.peer);if(si<0)continue;const s=G.seats[si];
   if(G.ph=='lobby'){G.seats.splice(si,1);lg(`${s.n} left`)}else if(!s.gone){s.gone=true;lg(`${s.n} left the table`);if(G.ph=='play'&&s.st=='a')fold(si,'is out of the round')}f=true}
  if(f)changed()}
-async function createTable(){const R0=await getRoom();if(!R0)return omsg('Online tables are not available in this view. Open the shared page in Claude while signed in.');
+async function createTable(){const R0=await getRoom();if(!R0)return omsg('Could not reach the online table server. Check your internet connection and reload.');
  try{await keys();code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[rnd(24)]).join('');RM=await R0.join('tp-'+code.toLowerCase())}catch(e){return omsg('Could not open a table: '+(e&&e.code||'error')+'. Try again.')}
  mode='host';t0=Date.now();PREV=null;newGame();addSeat('H',myName,'h',myAv);showTable();RM.onPeers(onHostPeers,e=>toast('Connection lost: '+e.code));changed()}
 async function joinTable(){const cd=$('#jcode').value.toUpperCase().replace(/[^A-Z]/g,'');if(cd.length!=4)return omsg('Enter the 4-letter table code.');
- const R0=await getRoom();if(!R0)return omsg('Online tables are not available in this view. Open the shared page in Claude while signed in.');
+ const R0=await getRoom();if(!R0)return omsg('Could not reach the online table server. Check your internet connection and reload.');
  try{await keys();RM=await R0.join('tp-'+cd.toLowerCase())}catch(e){return omsg('Could not join: '+(e&&e.code||'error'))}
  code=cd;mode='client';myN=0;CV=null;PVc=null;lastEnc='';hostPeer=null;G=null;PREV=null;resetChat();
  await RM.presence({nm:myName,pk:PK,j:1,av:myAv}).catch(()=>{});
@@ -1082,7 +1113,7 @@ addEventListener('resize',()=>{if(mode)rerender()});
 try{const sv=JSON.parse(localStorage.getItem('tp-set')||'null');if(sv)S=Object.assign(S,sv);$('#nm').value=localStorage.getItem('tp-name')||'';myAv=+(localStorage.getItem('tp-av')||rnd(12));{const v=localStorage.getItem('tp-vol');vol=v!=null&&v!==''&&!isNaN(+v)?Math.max(0,Math.min(1,+v)):localStorage.getItem('tp-snd')==='0'?0:.8}if(!DEALS[S.dl])S.dl='hot';setSkin(localStorage.getItem('tp-skin')||'neon')}catch(_){}
 $('#skins').innerHTML=skinBtns();drawAvs();
 $('#mascot').innerHTML=DEALER+['AS','KS','QS'].map((c,i)=>cardH(c,'',0,` style="transform:translate(${(i-1)*74}px,${80+Math.abs(i-1)*8}px) rotate(${(i-1)*14}deg)"`)).join('');
-getRoom().then(r=>{if(!r){$('#create').disabled=true;$('#join').disabled=true;omsg('Online tables work when this page is opened in Claude while signed in. Computer and pass-and-play games work anywhere.')}});
+getRoom().then(r=>{if(!r){$('#create').disabled=true;$('#join').disabled=true;omsg('Online tables could not connect. Check your internet connection and reload. Computer and pass-and-play games work offline.')}});
 }
 </script>
 </body></html>
