@@ -255,6 +255,8 @@ table.std{width:100%;border-collapse:collapse}table.std td,table.std th{padding:
 .petal{position:absolute;top:-30px;background:#ffb7cf;border-radius:70% 0 70% 0;opacity:.9;animation:fall linear infinite;box-shadow:inset -2px -2px 0 #ff8fb4}
 @keyframes fall{0%{transform:translate(0,-30px) rotate(0)}50%{transform:translate(70px,52vh) rotate(200deg)}100%{transform:translate(-30px,108vh) rotate(400deg)}}
 .themes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.themes.locked .thc{filter:saturate(.35) brightness(.8);cursor:not-allowed}.themes.locked .thc[aria-pressed=true]{filter:none}
+.thnote{margin:-2px 0 10px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.08);font-size:.85rem;line-height:1.35}
 .thc{position:relative;height:78px;border-radius:18px;border:2px solid #ffffff26;display:flex;align-items:flex-end;padding:8px 12px;font:600 16px Fredoka,sans-serif;color:#fff;text-shadow:0 1px 4px #000b;overflow:hidden;text-align:left;transition:transform .15s}
 .thc:hover{transform:translateY(-2px)}.thc[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 60%,transparent)}.thc .te{position:absolute;right:12px;top:8px;font-size:30px}
 /* ---- sticker panel ---- */
@@ -511,7 +513,7 @@ function apply(i,t){const s=G.seats[i];if(!s)return false;const o=opts(G,i);if(!
 function pv(i){const s=G.seats[i];if(!s)return null;let x=null;const q=G.ssr;
  if(q&&q.rid===G.rid&&(q.a===i||q.b===i)){const o=G.seats[q.a===i?q.b:q.a];x={n:o.n,c:o.cards}}return{r:G.rid,c:s.cards,x}}
 function view(){return{rid:G.rid,ph:G.ph,vr:G.vr,jk:G.jk,d:G.d,t:G.t,sk:G.sk,pot:G.pot,pe:G.pe,dl:G.dl,nx:G.nx,res:G.res,ak:G.ak,log:G.log.slice(-8),
- S:{vr:S.vr,dl:S.dl,boot:S.boot,chips:S.chips,pl:S.pl,ss:S.ss,tm:mode=='pp'?0:S.tm},
+ S:{vr:S.vr,dl:S.dl,boot:S.boot,chips:S.chips,pl:S.pl,ss:S.ss,tm:mode=='pp'?0:S.tm,th:document.body.dataset.skin},
  seats:G.seats.map(s=>({id:s.id,n:s.n,k:s.k,av:s.av,c:s.c,b:s.b,st:s.st,sn:s.sn,rb:s.rb,oc:G.vr=='open'&&G.ph!='lobby'&&s.st!='w'&&s.cards[0]||null}))}}
 
 /* ---------- computer players ---------- */
@@ -986,7 +988,7 @@ function skinBtns(){return Object.entries(SKINS).map(([k,[l,c]])=>`<button data-
 function openRules(){const can=mode!='client'&&!(G&&G.ph=='play'&&mode);
  const V=mode=='client'?CV:G?view():null;
  openModal(`<h2>Game rules</h2>${can?'<p style="color:var(--mute)">Changes apply from the next deal.</p><div class="sets" id="rset"></div>':`<p>${V?esc(VARS[V.S.vr][0])+' · '+esc((DEALS[V.S.dl]||DEALS.fair)[0])+' deal · boot '+V.S.boot+' · start '+V.S.chips+' · '+(V.S.pl?'pot limit '+V.S.pl+'× boot':'no pot limit')+' · sideshow '+(V.S.ss?'on':'off')+(V.S.tm?' · '+V.S.tm+'s turns':''):''}</p><p style="color:var(--mute)">${mode=='client'?'Only the host can change the rules.':'Rules can be changed between rounds.'}</p>`}`);if(can)setForm($('#rset'))}
-function openSettings(){openModal(`<h2>Settings</h2><h3>Table skin</h3><div class="themes" id="mskins">${skinCards()}</div><h3>Sound</h3><div class="vol"><label for="sndv">Volume <b id="sndl">${Math.round(vol*100)}%</b></label><input type="range" id="sndv" min="0" max="100" step="5" value="${Math.round(vol*100)}"></div><h3>Game</h3><button class="pillb cream" data-h="rules">Game rules &amp; variation</button>`)}
+function openSettings(){const gu=mode=='client'||mode=='gone';openModal(`<h2>Settings</h2><h3>Table skin</h3>${gu?'<p class="thnote">🎨 The host picks the theme for this table. Yours comes back when you leave.</p>':mode=='host'?'<p class="thnote">👑 You\'re the host: everyone at the table sees the theme you pick.</p>':''}<div class="themes${gu?' locked':''}" id="mskins">${skinCards()}</div><h3>Sound</h3><div class="vol"><label for="sndv">Volume <b id="sndl">${Math.round(vol*100)}%</b></label><input type="range" id="sndv" min="0" max="100" step="5" value="${Math.round(vol*100)}"></div><h3>Game</h3><button class="pillb cream" data-h="rules">Game rules &amp; variation</button>`)}
 function openHelp(){openModal(`<h2>How to play</h2><h3>Hand rankings, best first</h3><ul class="rank">${[['Trail','AS AH AD','three of a kind'],['Pure sequence','QH JH TH','run in one suit'],['Sequence','5C 4D 3S','run, mixed suits'],['Color','KD 9D 4D','same suit'],['Pair','8S 8C KH','two of a kind'],['High card','AC JD 7S','nothing else']].map(([n,cs,d])=>`<li><b>${n}</b>${cs.split(' ').map(c=>cardH(c,'sm')).join('')}<span style="color:var(--mute);font-size:14px">${d}</span></li>`).join('')}</ul><p style="color:var(--mute);font-size:15px">A-K-Q is the top run, then A-2-3, then K-Q-J down to 4-3-2. Suits never break ties.</p>
  <h3>Betting</h3><p><b>Boot:</b> everyone antes to start. <b>Blind</b> players bet the stake or raise to 2×. <b>Seen</b> players bet 2× the stake or 4× to raise. <b>Show:</b> with two players left, pay your chaal and compare; on a tie the player who asked loses. <b>Sideshow:</b> with 3 or more left, a seen player can ask the previous seen player to compare privately; the lower hand packs. <b>Pack</b> to fold.</p><h3>Deal style</h3><p style="color:var(--mute);font-size:15px">Cards always come from a shuffled deck. The host picks who tends to get the stronger hands: ${Object.values(DEALS).map(([n,d])=>`<b>${n}</b>: ${d}`).join(' ')}</p><h3>Variations</h3><dl class="vars">${Object.values(VARS).map(([n,d])=>`<dt>${n}</dt><dd>${d}</dd>`).join('')}</dl>`)}
 function openStd(V){V=V||(mode=='client'?CV:G&&view());if(!V)return;STDOPEN=true;const rows=V.seats.map(x=>({x,net:x.c-(V.S.chips*(1+(+x.rb||0)))})).sort((p,q)=>q.net-p.net);
@@ -1073,7 +1075,7 @@ async function onClientPeers(ch){const m=ch.peers.find(p=>p.sameTab);if(m)myId=m
  hostPeer=H.peer;const hp=H.presence.host,V=hp.v;if(!V||!Array.isArray(V.seats)||!V.S)return;
  const e=hp.hs&&myId&&hp.hs[myId];if(typeof e=='string'&&e!==lastEnc){lastEnc=e;try{PVc=await dec(H.presence.pk,e)}catch(_){PVc=null}}
  if(!CV&&V.ak&&myId)myN=Math.max(myN,+V.ak[myId]||0);
- CV=V;{const prime=!chatPrimed;for(const p of ch.peers){if(p.sameTab||!p.presence||!p.presence.ch)continue;takeChat(p.presence.host?'H':p.peer,p.presence.ch,prime)}chatPrimed=true}renderClient()}
+ CV=V;hostSkin(V);{const prime=!chatPrimed;for(const p of ch.peers){if(p.sameTab||!p.presence||!p.presence.ch)continue;takeChat(p.presence.host?'H':p.peer,p.presence.ch,prime)}chatPrimed=true}renderClient()}
 function renderClient(){if(!CV||mode!='client')return;safeRender(CV,CV.seats.findIndex(s=>s.id===myId),PVc)}
 function showGone(t){if(mode!='client')return;mode='gone';closeChat();$('#tbl').innerHTML=`<div class="felt"></div><div class="dealer">${DEALER}</div><div class="center"><div class="turnl">${esc(t)}</div><button class="pillb gold" data-home style="margin-top:12px">Back to start</button></div>`;$('#myhand').innerHTML='';$('#acts').innerHTML=''}
 const omsg=t=>{$('#omsg').textContent=t};
@@ -1081,9 +1083,15 @@ function toast(t){const d=document.createElement('div');d.className='toast';d.te
 
 /* ---------- screens & wiring ---------- */
 function showTable(){$('#home').hidden=true;$('#table').hidden=false;leaveArm=0;tipSoon();$('#leave').textContent='Leave';window.scrollTo(0,0)}
-function goHome(){if(RM){RM.leave().catch(()=>{});RM=null}mode=null;G=null;code='';PREV=null;closeChat();closeModal();$('#home').hidden=false;$('#table').hidden=true;$('#curtain').hidden=true}
+function goHome(){if(RM){RM.leave().catch(()=>{});RM=null}if(mode=='client'||mode=='gone'){delete document.body.dataset.hsk;setSkin(ownSkin(),1)}mode=null;G=null;code='';PREV=null;closeChat();closeModal();$('#home').hidden=false;$('#table').hidden=true;$('#curtain').hidden=true}
 function getName(){myName=clean($('#nm').value||'You');try{localStorage.setItem('tp-name',myName);localStorage.setItem('tp-av',myAv)}catch(_){}return myName}
-function setSkin(k){if(!SKINS[k])return;document.body.dataset.skin=k;buildScene(k);try{localStorage.setItem('tp-skin',k)}catch(_){}document.querySelectorAll('button[data-skin]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.skin==k))}
+/* The host owns the table's look: the host's theme travels in the published view (S.th) and every guest
+   wears it while seated. A guest's own saved theme is untouched and comes back when they leave. */
+function setSkin(k,temp){if(!SKINS[k])return;if(document.body.dataset.skin!==k){document.body.dataset.skin=k;buildScene(k)}if(!temp)try{localStorage.setItem('tp-skin',k)}catch(_){}document.querySelectorAll('button[data-skin]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.skin==k))}
+function ownSkin(){let k='neon';try{k=localStorage.getItem('tp-skin')||k}catch(_){}return SKINS[k]?k:'neon'}
+function pickSkin(k){if(mode=='client'){toast('🎨 The host picks the theme for this table');return}
+ const was=document.body.dataset.skin;setSkin(k);if(mode=='host'&&G&&was!==k){lg(`🎨 ${myName||'Host'} switched the table to ${SKINS[k][0]}`);changed()}}
+function hostSkin(V){const k=V&&V.S&&V.S.th;if(!SKINS[k]||document.body.dataset.skin===k)return;const first=!document.body.dataset.hsk;document.body.dataset.hsk=1;setSkin(k,1);if(!first)toast(`🎨 The host switched the table to ${SKINS[k][0]}`)}
 function drawAvs(){$('#avs').innerHTML=Array.from({length:12},(_,i)=>`<button data-av="${i}" aria-label="Avatar ${i+1}" aria-pressed="${i==myAv}">${avSVG(i)}</button>`).join('')}
 $('#create').onclick=()=>{getName();omsg('Opening a table…');createTable()};
 $('#join').onclick=()=>{getName();omsg('');joinTable()};
@@ -1104,7 +1112,7 @@ document.addEventListener('click',e=>{const t=e.target;
  const a=t.closest('[data-a]');if(a&&!a.disabled)return act(a.dataset.a);
  const h=t.closest('[data-h]');if(h&&!h.disabled){if(h.dataset.h=='rules')return openRules();return hostCmd(h.dataset.h)}
  const em=t.closest('[data-emo]');if(em)return react(+em.dataset.emo);
- const sk=t.closest('[data-skin]');if(sk&&sk.tagName=='BUTTON')return setSkin(sk.dataset.skin);
+ const sk=t.closest('[data-skin]');if(sk&&sk.tagName=='BUTTON')return pickSkin(sk.dataset.skin);
  const av=t.closest('[data-av]');if(av){myAv=+av.dataset.av;drawAvs();try{localStorage.setItem('tp-av',myAv)}catch(_){}return}
  if(t.closest('[data-close]')||t.id=='modal')return closeModal();
  if(t.closest('[data-home]'))goHome()});
